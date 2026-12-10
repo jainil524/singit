@@ -12,6 +12,7 @@ Singit is two programs on one computer:
 | Job | Tool |
 |---|---|
 | Splitting voice and music | Demucs `htdemucs`, on the processor with PyTorch |
+| Moving a song to another key | Signalsmith Stretch (`python-stretch`) for the music, Rubber Band in ffmpeg for the singer |
 | Finding notes in a recording | pYIN from librosa, with our own faster decoder |
 | Finding your note live | YIN, our own JavaScript |
 | Reading and writing audio | PyAV, soundfile, ffmpeg (through imageio-ffmpeg) |
@@ -56,7 +57,7 @@ From `ai_engine`:
 .\venv\Scripts\python.exe -m pytest -p no:anyio
 ```
 
-There are 68 tests. They sing with computer-made voices (`tests/synth.py`), so no microphone is needed. The frontend has no automated tests, so check it by hand in the browser.
+There are 82 tests. They sing with computer-made voices (`tests/synth.py`), so no microphone is needed. The frontend has no automated tests, so check it by hand in the browser.
 
 ### Run a second copy for experiments
 
@@ -83,7 +84,9 @@ The engine's own port is fixed in the last line of `main.py`. To run a second en
 | `freestyle.py` | Scores a freestyle take: range, key, vibrato, breath |
 | `lyrics.py` | Searches lyrics and lines them up with the singing |
 | `db.py` | The database: tables, upgrades, backups, progress numbers |
-| `takes.py` | Saves takes and recordings, and checks the settings |
+| `takes.py` | Saves takes and recordings, checks the settings, and works out your voice profile |
+| `voice.py` | The voice test, your range, how well each key suits you, and which key you sang in |
+| `transpose.py` | Moves the music and the singer of a song to another key, and keeps the last three keys |
 | `audio_io.py` | Reads any audio format, saves recordings as Opus |
 | `music.py` | Note names and key detection |
 
@@ -99,6 +102,8 @@ The engine's own port is fixed in the last line of `main.py`. To run a second en
 | `SongReport`, `ListenBack` | The result of a song, and listening back |
 | `ProgressPage`, `TakeView` | History, and one old take |
 | `SettingsPage` | Settings |
+| `VoiceTest` | The one-minute voice test, over any page |
+| `KeyStylePicker` | The six key styles, each with a live preview |
 
 The logic that isn't a screen is in `src/lib/`:
 
@@ -107,7 +112,10 @@ The logic that isn't a screen is in `src/lib/`:
 | `recorder.js` | Microphone, recording and live pitch |
 | `pitch.js` | Finds the note in a short piece of sound |
 | `takePlayer.js` | Plays your recording and the song exactly together |
-| `stage.js` | Draws the sing-along view |
+| `stage.js` | Draws the sing-along view: the keyboard, the notes, the line of now |
+| `voiceKeys.js` | Draws the keys in freestyle and in the voice test |
+| `keys.js` | The six key styles. Only looks: geometry and judging stay in `stage.js` |
+| `voice.js` | Your voice profile, shared by all pages |
 | `compass.js` | Draws the note circle |
 | `pianoRoll.js` | Draws the charts |
 | `ambience.js` | The living background |
@@ -136,11 +144,13 @@ Preparing takes about 0.65 times the length of the song. Nearly all of it is Dem
 
 `compare_to_song` in `compare.py`:
 
-1. Line up the recording with the song, using the start time the page measured.
-2. Find the remaining delay, up to 0.75 seconds either way, and remove it.
-3. Find whole-octave differences and remove them.
-4. Judge each note of the singer. Sung for less than 30% of its length means *missed*. Otherwise the middle pitch decides: *hit*, *flat* or *sharp*. The limit is `HIT_CENTS` in `takes.py` (70, 50 or 30).
-5. Work out the scores:
+1. Move the singer's notes by the song's key (`key_shift`), if it was moved.
+2. Line up the recording with the song, using the start time the page measured.
+3. Find the remaining delay, up to 0.75 seconds either way, and remove it.
+4. Find the key you sang in (`find_key` in `voice.py`). Without music (`free_key`), judge in that key. With music, keep the music's key, and if you followed the tune in another key, add `own_key` with the score you would have had there.
+5. Find whole-octave differences and remove them.
+6. Judge each note of the singer. Sung for less than 30% of its length means *missed*. Otherwise the middle pitch decides: *hit*, *flat* or *sharp*. The limit is `HIT_CENTS` in `takes.py` (70, 50 or 30).
+7. Work out the scores:
 
 ```text
 overall = 0.40 pitch + 0.25 notes hit + 0.15 timing + 0.10 completion + 0.10 steadiness
@@ -162,11 +172,14 @@ Freestyle: `0.6 accuracy + 0.3 steadiness + 0.1 notes in tune`.
 | `POST /api/songs/youtube`, `/playlist`, `/upload` | Add songs |
 | `GET`, `DELETE /api/songs/{id}` | One song |
 | `GET /api/songs/{id}/melody` | The singer's notes |
-| `GET /api/songs/{id}/audio/{original or instrumental}` | The music |
+| `GET /api/songs/{id}/audio/{original or instrumental}` | The music. `?key=-3` gives it in another key |
 | `GET`, `PUT`, `DELETE /api/songs/{id}/lyrics` | Lyrics |
 | `PUT /api/songs/{id}/lyrics/offset` | Move the lyrics earlier or later |
 | `GET /api/lyrics/search` | Search for other lyrics |
-| `POST /api/songs/{id}/score` | Score a take |
+| `POST /api/songs/{id}/score` | Score a take. `key` and `free_key` say how it was sung |
+| `GET`, `PUT /api/songs/{id}/key` | The song's key, and how well each key suits your voice |
+| `POST /api/songs/{id}/key/prepare` | Move the music to a key, about 20 seconds the first time |
+| `GET`, `POST`, `DELETE /api/voice` | Your voice profile. `POST` takes the voice test recording |
 | `GET`, `DELETE /api/takes` | All takes |
 | `GET`, `PUT`, `DELETE /api/takes/{id}` | One take. `PUT` changes its star |
 | `GET /api/takes/{id}/audio` | Its recording |
@@ -203,6 +216,8 @@ erDiagram
         int starred
         text audio "file name of the recording"
         blob report "full report, compressed"
+        int key_shift "steps the music was moved"
+        json pitches "seconds sung on each note"
     }
     SETTINGS {
         text key PK
@@ -217,7 +232,7 @@ This shows the main columns. All of them are in `SCHEMA` in `db.py`.
 | `ai_engine/data/singit.db` | The database |
 | `ai_engine/data/recordings/` | Your takes, as small `.ogg` files |
 | `ai_engine/data/backups/` | A copy of the database for each of the last 5 days of use |
-| `ai_engine/cache/` | One folder per song: `source.*`, `original.mp3`, `instrumental.mp3`, `vocals.wav`, `melody.json` |
+| `ai_engine/cache/` | One folder per song: `source.*`, `original.mp3`, `instrumental.mp3`, `vocals.wav`, `melody.json`, and moved keys like `original.key-3.mp3` |
 
 ## How to make common changes
 
@@ -229,29 +244,38 @@ This shows the main columns. All of them are in `SCHEMA` in `db.py`.
 
 **Change what the page expects from the engine.** Raise `VERSION` in `main.py` and `ENGINE` in `App.vue` together. The page then tells people to restart an old engine.
 
+**Add a key style.** Add it to `KEY_STYLES` and `STYLES` in `lib/keys.js`, drawing every state of a note and a key, and allow its name for `key_style` in `takes.py`. Follow the game UI skill in `.claude/skills/game-ui-ux`.
+
 **Change the scoring.** Change `compare.py` and run the tests. Then score a few real songs with the singer's own voice, which should stay above 90.
 
-## Where singing in your own key would go
+## How keys work
 
-The plan is in *Singing in your own key*. In the code it means:
+The research is in *Singing in your own key*. In the code:
 
-| Where | Change |
+| Where | What happens |
 |---|---|
-| `db.py` | Store the voice profile, and the chosen key per song and per take |
-| `compare.py` | Take a `key_shift` and move the singer's notes by it. Find the key when no music plays |
-| `SingAlong.vue` | Choose the key, and move the target notes |
-| Playing the song | Move the music by the same number of steps while it plays |
-| `takePlayer.js` | Listening back must use the key the take was sung in |
+| `voice.py` | The profile comes from the voice test (kept in the settings table as `voice_test`), or is guessed from your takes. `grow` adds notes you held in at least two takes |
+| `voice.py`, `fits` | For each key from -6 to 6 and each octave: how much of the song is inside your range, and how much strain it would be. `suggest` picks the easiest, preferring small moves |
+| `songs` meta | The chosen key is `key_shift` in the song's details |
+| `transpose.py` | Makes `original.key+3.mp3` and `instrumental.key+3.mp3` on first request, in about 20 seconds, keeping the loudness and the timing |
+| `compare.py` | Scores in the chosen key, or in the key you sang without music |
+| `SingAlong.vue` | The key panel, the moved notes on the stage, and the octave you sing in, known from your profile before you start |
+| `takePlayer.js` | Plays the music back in the key you sang in |
 
-Today the page only remembers the range of the last freestyle take, in the browser (`singit-range`). The voice profile would replace it.
+## The look while singing
+
+The stage and the keys follow the game UI skill in `.claude/skills/game-ui-ux`: the world holds still, every action gets an answer where you are looking, and everything is made of one material. In practice:
+
+- The range of the stage is fixed once per song (`rangeOf` in `stage.js`). Notes outside it are pinned to the edge.
+- Texts that change while you sing sit in boxes of fixed size.
+- A style in `keys.js` only decides how a state looks. It can never move a note or change a score.
 
 ## Known limits
 
 - It follows one voice. Duets, rap and thick harmonies work less well.
-- Only whole octaves are forgiven, not other keys.
 - Vue 2 no longer gets updates. It works, but plan a move to Vue 3 before the app grows a lot.
 - No automated tests for the page.
-- **The project isn't under version control (git) yet.** Do this first. Without it, a bad change can't be undone.
+- Moved music is made on the computer that plays it, so the first use of each key takes about 20 seconds.
 
 ## Rules worth keeping
 

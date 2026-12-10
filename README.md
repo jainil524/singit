@@ -1,75 +1,97 @@
+<div align="center">
+
+<img src="frontend/public/mark.svg" width="88" alt="" />
+
 # Singit
 
-Singit listens while you sing, shows every note live, and tells you what to practice. Everything runs on your own computer.
+**Learn to sing with a golden instrument that listens.**
+Singit shows every note you sing as it happens, scores you against real songs, and tells you exactly what to practice.
+It fits songs to your voice, and everything runs on your own computer.
 
-- **Freestyle:** sing anything. A circle of the 12 notes shows where your voice is, then you get a score, your range,
-  key, steadiness, vibrato, breath length and advice.
-- **Songs:** add a song and sing along. Singit lifts the singer's voice out of the music, turns it into notes, and
-  draws your voice against them with the lyrics. Afterwards you see every note you hit, missed or sang too high or low,
-  and the parts worth practicing.
+<img src="docs/images/stage.gif" width="880" alt="Singing along: notes travel toward a golden keyboard, held notes fill with light, and the lyrics stay in place above." />
 
-- **Progress:** every take is kept with its score, full report and recording, plus your streak, daily goal and practice calendar.
-- **Settings:** five themes, effects, microphone test, how strict the scoring is, your daily goal, and control over your data.
+</div>
 
-In every screen **gold is the song and bright light is you**. Notes off pitch are red, and a note you didn't sing is hollow.
+## What it does
 
-More to read: the [user guide](docs/user-guide.md), [how it works in pictures](docs/flows.md) and the [developer guide](docs/developer-guide.md).
+| | |
+|---|---|
+| <img src="docs/images/freestyle.webp" alt="Freestyle: a golden note circle and a keyboard with the voice rising from the key being sung" /> | **Freestyle.** Sing anything. A circle of the 12 notes and a keyboard show where your voice is, to the cent. Afterwards you get a score, your range, key, steadiness, vibrato and breath, with advice. |
+| <img src="docs/images/song-key.webp" alt="The key panel of a song: three steps higher is best for this voice, with bars for every key" /> | **Songs in your key.** Add a song from YouTube or your own files. Singit lifts the singer's voice out of the music and turns it into notes. A one-minute voice test finds your range, and every song suggests the key that suits you. The music, the notes and your score move together. |
+| <img src="docs/images/stage.webp" alt="The sing-along stage with a fixed keyboard, the note to sing lit, and the lyrics" /> | **Sing along.** The notes travel toward a fixed keyboard. The key to sing lights up, your voice glows on the line of now, and held notes fill with light. Nothing on the screen moves while you sing. |
+| <img src="docs/images/own-key.webp" alt="A result that says: right tune, other key, with a button to move the song" /> | **Fair results.** Every note you hit, missed, or sang too high or low, and the parts worth practicing. Sang the right tune in another key? Singit says so, shows what it was worth in your key, and moves the song for you. Sing with no music at all, and any key counts. |
+| <img src="docs/images/key-styles.webp" alt="Six key styles: Gilded, Resonance, Ember, Crystal, Silk and Ink" /> | **Six key styles.** Gilded, Resonance, Ember, Crystal, Silk and Ink. Each one is a complete look for notes, keys and your voice, with a live preview. Only the look changes, never the notes or the score. |
+| <img src="docs/images/progress.webp" alt="Progress: days in a row, minutes this week, average score, a practice calendar and a score chart" /> | **Progress.** Every take is kept with its score, full report and recording, plus your streak, daily goal and practice calendar. Listen back line by line, next to the singer, in the key you sang in. |
 
-## First-time setup
+<details>
+<summary>More pictures</summary>
 
-You need [Python 3.11+](https://www.python.org/downloads/) and [Node.js LTS](https://nodejs.org/). Then, in this folder:
+<img src="docs/images/report.webp" alt="A result with the score, grade and measures" />
+<img src="docs/images/voice-test.webp" alt="The voice test result: F2 to G4 on a golden keyboard" />
+<img src="docs/images/song.webp" alt="A song page" />
+
+The songs in these pictures were composed and synthesized for Singit's demo, so no one else's music, cover art or lyrics appear.
+</details>
+
+## Get started
+
+You need Windows, [Python 3.11 or newer](https://www.python.org/downloads/) and [Node.js LTS](https://nodejs.org/). Then, in this folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-## Start the app
-
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-Your browser opens at http://localhost:8080. Allow the microphone when asked, and **wear headphones** when you sing along,
-otherwise the mic hears the song too.
+Your browser opens Singit. Allow the microphone, and **wear headphones** when you sing along, so the microphone hears only you.
 
-## Adding songs
+The first setup downloads about 1.3 GB of Python packages and an 84 MB voice-separation model. After that, Singit works offline, except for downloading songs and looking up lyrics.
 
-- **One song:** paste a YouTube link.
-- **A playlist:** paste its link and choose **Add whole playlist** (up to 50 songs, each up to 12 minutes).
-- **Your own files:** choose them, or drop them anywhere on the Songs page.
+## How it works
 
-Each song is prepared once and then kept in `ai_engine/cache/`. Songs wait in line and download while another one is being
-prepared. You can close the app at any time; unfinished songs continue the next time you start it.
+```mermaid
+flowchart LR
+    Mic((Your voice)) --> Page
+    subgraph PC[Your computer]
+        Page[Web page<br/>live notes, stage, charts] <-->|/api| Engine[Engine in Python<br/>FastAPI]
+        Engine --> Prep[Song preparation<br/>Demucs, pYIN]
+        Engine --> Score[Scoring and advice]
+        Engine --> Keys[Keys<br/>voice profile, moved music]
+        Prep --> Store[(SQLite and files)]
+        Score --> Store
+        Keys --> Store
+    end
+```
 
-## Listening back
+1. **Preparing a song.** Demucs separates the singer from the music. pYIN, with a decoder about 15 times faster than the original, turns the singer's voice into notes, 50 times a second.
+2. **Singing.** The page finds your note live with YIN and draws it on the stage. Song, recording and picture share one audio clock.
+3. **Scoring.** The engine removes the sound delay, forgives whole octaves, finds the key you sang in, and judges every note: pitch 40%, notes hit 25%, timing 15%, completion 10%, steadiness 10%.
+4. **Keys.** Signalsmith Stretch moves the music, and Rubber Band moves the singer while keeping the voice natural. A key takes about 20 seconds to prepare, once.
 
-After singing, the **Overview** shows what you sang, line by line. Play your recording with the music, with the singer or alone,
-or compare one line with the **Singer** and **You** buttons. Older takes are under **Progress**.
+| Part | Technology |
+|---|---|
+| Engine | Python 3.13, FastAPI, librosa, Demucs on PyTorch (CPU), PyAV, python-stretch, yt-dlp |
+| Web page | Vue 2.7, Vite 7, Canvas 2D and WebGL, Web Audio with an AudioWorklet |
+| Data | SQLite (WAL) with daily backups; songs and recordings as files |
+| Tests | 82 engine tests with synthetic singers: `ai_engine\venv\Scripts\python -m pytest -p no:anyio` |
 
-## Your data
+## Documentation
 
-Everything stays on this computer, in `ai_engine/data/`:
+- [User guide](docs/user-guide.md): every screen and setting, how to practice, and what to do when something goes wrong
+- [How it works, in pictures](docs/flows.md): flows from adding a song to the score
+- [Developer guide](docs/developer-guide.md): files, API, data, how scoring and keys work, and how to make common changes
+- [Game UI skill](.claude/skills/game-ui-ux/SKILL.md): the design rules behind the stage and the keys
 
-- `singit.db` is the database (SQLite): songs, lyrics, scores, reports and settings.
-- `recordings/` holds your takes as small audio files (about 0.7 MB per minute).
-- `backups/` keeps a copy of the database for each of the last 5 days you used Singit.
+## Your data stays yours
 
-To move to another computer, copy `ai_engine/data/` and `ai_engine/cache/`.
+Your voice, recordings, scores and songs never leave your computer. They are kept in `ai_engine/data` and `ai_engine/cache`, which are not part of this repository. Only two things use the internet: downloading a song you add from YouTube, and looking up its lyrics on lrclib.net, which sends the title and artist.
 
-## Good to know
+Downloading from YouTube is meant for personal practice. Please respect the rights of the people who made the music.
 
-- Click the gold melody on a song's page to start from that point. During a long intro, use **Skip to the singing**.
-- Singing an octave lower or higher than the singer is fine. You're scored in your own octave.
-- A take counts as your best score when it covers at least half of the song.
-- Lyrics come from lrclib.net (only the song's title and artist are sent). If they're wrong, use **Change**; if they run
-  early or late, use **Earlier** and **Later**.
-- YouTube downloading is for personal practice only.
+## Credits and licenses
 
-## For developers
+Singit is built on open-source work. See [THIRD_PARTY.md](THIRD_PARTY.md) for every project and its license.
 
-- `ai_engine/`: Python, FastAPI. Pitch tracking (pYIN with a faster decoder in `fast_viterbi.py`), Demucs separation,
-  scoring. `db.py` is the database, `takes.py` your takes and settings. Tests: `venv\Scripts\python -m pytest -p no:anyio` from `ai_engine/`.
-- `frontend/`: Vue 2 and Vite. Design tokens are in `src/assets/main.css`; the drawing code is in `src/lib/`
-  (`compass.js` for the note circle, `stage.js` for the sing-along view, `pianoRoll.js` for charts, `ambience.js` for the
-  living background). Themes are in `src/lib/themes.js`; to add one, also allow its name in `ai_engine/takes.py`.
-- Design notes: `docs/superpowers/specs/`.
+This repository has no license yet, so all rights are reserved by its author.

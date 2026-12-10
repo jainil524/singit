@@ -6,7 +6,7 @@
       <span class="small faint num">{{ nextText }}</span>
     </div>
     <div class="middle">
-      <p class="hint"><Icon v-if="icon" :name="icon" :size="22" /> {{ hint }}</p>
+      <p class="hint"><Icon :name="icon || 'check'" :size="22" :style="{ visibility: icon ? 'visible' : 'hidden' }" /> {{ hint }}</p>
       <div class="gauge" aria-hidden="true">
         <i class="zone"></i>
         <i v-show="diff != null" class="needle" :style="{ left: needle + '%' }"></i>
@@ -61,10 +61,11 @@ export default {
 </script>
 
 <style scoped>
-.guide { display: grid; grid-template-columns: 1fr minmax(200px, 1.5fr) 1fr; align-items: center; gap: clamp(0.75rem, 3vw, 2.5rem); width: 100%; max-width: 820px; }
+.guide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1.5fr) minmax(0, 1fr); align-items: center; gap: clamp(0.75rem, 3vw, 2.5rem); width: 100%; max-width: 820px; }
 .side { display: grid; line-height: 1.2; }
 .target { justify-items: end; text-align: right; }
-.side > :last-child { min-height: 1.25em; white-space: nowrap; }
+.side > :last-child { min-height: 1.25em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note { font-variant-numeric: tabular-nums; }
 .note { font-size: clamp(2.4rem, 5vw, 3.9rem); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; }
 .target .note { color: var(--gold); }
 .you .note { color: var(--ink-3); }
@@ -72,7 +73,8 @@ export default {
 .off .you .note { color: var(--off); }
 .guide .note.none { font-weight: 200; color: var(--bg-500); }
 .middle { display: grid; gap: 0.35rem; }
-.hint { display: flex; justify-content: center; align-items: center; gap: 0.4rem; font-size: var(--t-lg); font-weight: 600; color: var(--ink-3); min-height: 1.6em; white-space: nowrap; }
+.hint { display: flex; justify-content: center; align-items: center; gap: 0.4rem; font-size: var(--t-lg); font-weight: 600; color: var(--ink-3); height: 1.6em; white-space: nowrap; }
+.hint .icon { width: 22px; }
 .on .hint { color: var(--light); }
 .off .hint { color: var(--off); }
 .gauge { position: relative; height: 16px; background: repeating-linear-gradient(90deg, var(--bg-500) 0 1px, transparent 1px calc(100% / 12)) 0 100% / calc(100% + 1px) 6px no-repeat, linear-gradient(var(--bg-500), var(--bg-500)) 0 50% / 100% 1px no-repeat; }

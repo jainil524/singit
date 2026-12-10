@@ -9,7 +9,7 @@ export const TOLERANCE = { gentle: 0.7, normal: 0.5, strict: 0.3 };
 
 /** The app's settings. They live in the database; this copy makes the first paint right. */
 export const prefs = Vue.observable({
-  theme: 'aurum', effects: 'full', lyrics_size: 'normal', backing: 'original', strictness: 'normal',
+  theme: 'aurum', effects: 'full', lyrics_size: 'normal', key_style: 'gilded', backing: 'original', strictness: 'normal',
   goal_minutes: 10, keep_recordings: true,
 });
 

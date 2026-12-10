@@ -40,12 +40,14 @@
           @mouseenter="near = true" @mouseleave="near = false"><Icon name="mic" :size="48" /></button>
         <div v-else-if="state === 'recording'" class="now" :class="{ on: centered, silent: liveMidi == null }">
           <span class="note">{{ liveMidi != null ? noteName : 'Sing' }}</span>
-          <span class="small num">{{ centsText }}</span>
+          <span class="small num cents">{{ centsText || ' ' }}</span>
         </div>
       </PitchCompass>
 
-      <canvas v-show="state === 'recording'" ref="roll" class="ribbon" aria-hidden="true"></canvas>
-      <PracticeDeck v-if="state === 'idle'" class="deck" @page="$emit('page', $event)" @song="$emit('song', $event)" @take="$emit('take', $event)" />
+      <div class="below">
+        <canvas v-show="state === 'recording'" ref="keys" class="keys" aria-hidden="true"></canvas>
+        <PracticeDeck v-if="state !== 'recording'" class="deck" @page="$emit('page', $event)" @song="$emit('song', $event)" @take="$emit('take', $event)" />
+      </div>
     </section>
 
     <FreestyleReport v-else class="done" :report="report">
@@ -59,23 +61,25 @@
 
 <script>
 import { openMic } from '../lib/recorder';
-import { PianoRoll, rangeFor } from '../lib/pianoRoll';
+import { VoiceKeys, keysFor } from '../lib/voiceKeys';
 import { api } from '../lib/api';
 import { formatTime, midiToName, centsOff } from '../lib/music';
 import Icon from './Icon.vue';
 import PitchCompass from './PitchCompass.vue';
 import FreestyleReport from './FreestyleReport.vue';
 import PracticeDeck from './PracticeDeck.vue';
-import { writeLocal } from '../lib/prefs';
+import { prefs, writeLocal } from '../lib/prefs';
+import { voice } from '../lib/voice';
 import { refreshProgress } from '../lib/progress';
-
-const WINDOW = 12; // seconds visible in the ribbon
 
 export default {
   name: 'FreestyleMode',
   components: { Icon, PitchCompass, FreestyleReport, PracticeDeck },
   data() {
-    return { state: 'idle', near: false, liveMidi: null, elapsed: 0, report: null, error: null, tooQuiet: false };
+    return { state: 'idle', near: false, liveMidi: null, elapsed: 0, report: null, error: null, tooQuiet: false, prefs };
+  },
+  watch: {
+    'prefs.key_style'(v) { if (this.keys) this.keys.setStyle(v); },
   },
   computed: {
     noteName() { return midiToName(this.liveMidi); },
@@ -89,7 +93,7 @@ export default {
     coachLine() {
       if (this.tooQuiet) return "I can't hear you. Sing louder, move closer, or check which microphone your browser uses.";
       if (this.elapsed < 8) return 'Hold a few long notes, or sing a verse you know.';
-      return 'A straight ray is a steady note. Ripples are vibrato.';
+      return 'A straight ray is a steady note. The keys light up where your voice is.';
     },
   },
   created() {
@@ -121,7 +125,9 @@ export default {
       this.elapsed = 0;
       this.state = 'recording';
       await this.$nextTick();
-      this.roll = new PianoRoll(this.$refs.roll);
+      // the keys are chosen once, from your range: they stay where they are while you sing
+      const { low, high } = keysFor(voice.profile, this.$refs.keys.clientWidth || window.innerWidth);
+      this.keys = new VoiceKeys(this.$refs.keys, { low, high, style: prefs.key_style, profile: voice.profile });
       this.mic.start(({ midi, rms, time }) => {
         const t = time - this.mic.startTime;
         this.elapsed = Math.max(0, t);
@@ -132,14 +138,8 @@ export default {
         this.tooQuiet = t - this.lastHeard > 4;
         this.$refs.compass.push(midi, rms);
         this.$emit('level', midi == null ? 0 : Math.min(1, Math.sqrt(rms) * 2));
-        this.drawRibbon(t);
+        this.keys.frame(t, midi, rms);
       });
-    },
-    drawRibbon(now) {
-      const t0 = Math.max(0, now - WINDOW * 0.96);
-      const recent = [];
-      for (let i = this.times.length - 1; i >= 0 && this.times[i] > now - 20; i--) recent.push(this.midis[i]);
-      this.roll.draw({ t0, t1: t0 + WINDOW, ...rangeFor(recent, 2, 12), series: [{ times: this.times, midis: this.midis, width: 2.5 }] });
     },
     async stop() {
       if (this.state !== 'recording') return;
@@ -189,29 +189,37 @@ export default {
 </script>
 
 <style scoped>
-.shell { flex: 1; display: flex; flex-direction: column; padding: 0 var(--gutter) clamp(1rem, 3vh, 2.2rem); overflow-x: clip; }
+.shell { --below: clamp(150px, 21vh, 190px); flex: 1; display: flex; flex-direction: column; padding: 0 var(--gutter) clamp(1rem, 3vh, 2.2rem); overflow-x: clip; }
 .done { width: 100%; max-width: 1500px; margin: 0 auto; padding-bottom: 3rem; }
-.free { flex: 1; display: grid; grid-template-columns: minmax(280px, 5fr) 7fr; grid-template-rows: 1fr auto; align-items: center; gap: 1rem clamp(1rem, 4vw, 4rem); width: 100%; max-width: 1640px; margin: 0 auto; }
-.deck { grid-column: 1 / -1; }
+.free { flex: 1; display: grid; grid-template-columns: minmax(280px, 5fr) 7fr; grid-template-rows: 1fr var(--below); align-items: center; gap: 1rem clamp(1rem, 4vw, 4rem); width: 100%; max-width: 1640px; margin: 0 auto; }
+.below { grid-column: 1 / -1; position: relative; height: var(--below); }
+.below > * { position: absolute; inset: 0; }
+.deck { align-content: end; }
 .words { display: grid; gap: 1.4rem; justify-items: start; }
 h1 { font-size: clamp(2.6rem, min(7vw, 11vh), 6rem); font-weight: 650; font-stretch: 116%; letter-spacing: -0.03em; line-height: 0.95; }
 .lead { font-size: var(--t-lg); line-height: 1.45; max-width: 34ch; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.4rem; margin-top: 0.6rem; }
 .clock { font-size: clamp(3rem, 7vw, 6rem); font-weight: 600; line-height: 0.95; letter-spacing: -0.02em; }
-.dial { width: 100%; max-width: max(330px, min(760px, calc(100vh - 262px))); justify-self: center; transition: max-width 0.6s var(--ease); }
-.is-recording .dial { max-width: max(330px, min(760px, calc(100vh - 248px))); }
+.dial { width: 100%; max-width: max(330px, min(760px, calc(100vh - var(--below) - 128px))); justify-self: center; }
 .orb { width: 53%; aspect-ratio: 1; }
-.now { display: grid; justify-items: center; color: var(--off); }
+.now { display: grid; grid-template-rows: auto 1.5em; justify-items: center; color: var(--off); }
+.cents { white-space: nowrap; }
 .now.on { color: var(--light); text-shadow: 0 0 34px rgba(var(--gold-rgb), 0.85); }
 [data-daylight='yes'] .now.on { color: var(--deep); text-shadow: none; }
 .now.silent { color: var(--ink-3); }
-.note { font-size: clamp(2.6rem, 7vw, 5rem); font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
-.ribbon { background: rgba(var(--bg-rgb), 0.72); grid-column: 1 / -1; width: 100%; height: 130px; -webkit-mask: linear-gradient(90deg, transparent, #000 6%); mask: linear-gradient(90deg, transparent, #000 6%); }
+.note { font-size: clamp(2.6rem, 7vw, 5rem); font-weight: 650; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.keys { width: 100%; height: 100%; }
 @media (max-width: 860px) {
   .free { grid-template-columns: 1fr; grid-template-rows: auto auto auto; align-content: center; gap: 1.2rem; }
-  .dial, .is-recording .dial { order: -1; max-width: min(440px, 52vh); }
+  .shell { --below: 128px; }
+  .free { gap: 0.8rem; }
+  .words { gap: 0.8rem; }
+  .actions { flex-wrap: nowrap; gap: 0.6rem; margin-top: 0; }
+  .actions .btn-lg { min-height: 48px; font-size: var(--t-md); padding-inline: 1.1rem 1.3rem; }
+  .is-recording .clock { font-size: 2.6rem; }
+  .dial { order: -1; max-width: min(400px, 40vh); }
   .words { justify-items: center; text-align: center; }
   .actions { justify-content: center; }
-  .ribbon { height: 90px; }
+  .free { grid-template-rows: auto auto var(--below); }
 }
 </style>

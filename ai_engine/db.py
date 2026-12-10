@@ -51,10 +51,15 @@ SCHEMA = [
         value TEXT NOT NULL              -- JSON
     );
     """,
+    # version 2: singing in your own key
+    """
+    ALTER TABLE takes ADD COLUMN key_shift INTEGER NOT NULL DEFAULT 0;  -- semitones the music was moved
+    ALTER TABLE takes ADD COLUMN pitches TEXT;                          -- JSON: seconds sung on each semitone
+    """,
 ]
 
 TAKE_COLUMNS = ("id, kind, song_id, song_name, song_by, thumbnail, at, seconds, overall, coverage, scores, starred, "
-                "audio, audio_bytes, audio_shift, report IS NOT NULL AS has_report")
+                "audio, audio_bytes, audio_shift, key_shift, report IS NOT NULL AS has_report")
 
 
 class Database:
@@ -163,15 +168,28 @@ class Database:
 
     def add_take(self, *, kind: str, overall: int, at: float | None = None, seconds: float = 0, coverage: float = 1,
                  scores: dict | None = None, report: dict | None = None, song: dict | None = None,
-                 audio_shift: float = 0) -> int:
+                 audio_shift: float = 0, key_shift: int = 0, pitches: dict | None = None) -> int:
         song = song or {}
         blob = zlib.compress(json.dumps(report).encode(), 6) if report else None
         with self.write() as con:
             return con.execute(
                 "INSERT INTO takes (kind, song_id, song_name, song_by, thumbnail, at, seconds, overall, coverage, scores, "
-                "audio_shift, report) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "audio_shift, key_shift, pitches, report) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (kind, song.get("id"), song.get("name"), song.get("by"), song.get("thumbnail"), at or time.time(),
-                 seconds, int(overall), coverage, json.dumps(scores or {}), audio_shift, blob)).lastrowid
+                 seconds, int(overall), coverage, json.dumps(scores or {}), audio_shift, key_shift,
+                 json.dumps(pitches) if pitches is not None else None, blob)).lastrowid
+
+    def pitches(self, limit: int = 60) -> list[dict]:
+        """What you sang in your latest takes: seconds on each semitone."""
+        return [json.loads(r["pitches"]) for r in self.rows(
+            "SELECT pitches FROM takes WHERE pitches IS NOT NULL ORDER BY at DESC LIMIT ?", (limit,))]
+
+    def takes_without_pitches(self) -> list[int]:
+        return [r["id"] for r in self.rows("SELECT id FROM takes WHERE pitches IS NULL AND report IS NOT NULL")]
+
+    def set_pitches(self, take_id: int, pitches: dict):
+        with self.write() as con:
+            con.execute("UPDATE takes SET pitches = ? WHERE id = ?", (json.dumps(pitches), take_id))
 
     def set_take_audio(self, take_id: int, name: str | None, size: int = 0):
         with self.write() as con:
@@ -227,6 +245,10 @@ class Database:
     # ---------- settings ----------
     def settings(self) -> dict:
         return {r["key"]: json.loads(r["value"]) for r in self.rows("SELECT key, value FROM settings")}
+
+    def forget_setting(self, key: str):
+        with self.write() as con:
+            con.execute("DELETE FROM settings WHERE key = ?", (key,))
 
     def set_settings(self, values: dict):
         with self.write() as con:

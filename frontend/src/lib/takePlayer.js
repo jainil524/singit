@@ -8,8 +8,8 @@ import { api } from './api';
  */
 export class TakePlayer {
   /** shift: recording time = song time + shift */
-  constructor({ takeId, songId = null, shift = 0, from = 0, to = 0, onChange = () => {} }) {
-    Object.assign(this, { takeId, songId, shift, from, to, onChange });
+  constructor({ takeId, songId = null, key = 0, shift = 0, from = 0, to = 0, onChange = () => {} }) {
+    Object.assign(this, { takeId, songId, key, shift, from, to, onChange });
     this.volume = { you: 1, backing: 0.7 };
     this.backing = null;      // 'original' | 'instrumental' | null
     this.buffers = {};
@@ -34,7 +34,7 @@ export class TakePlayer {
 
   load(name) {
     if (!this.buffers[name]) {
-      const url = name === 'you' ? api.takeAudioUrl(this.takeId) : api.audioUrl(this.songId, name);
+      const url = name === 'you' ? api.takeAudioUrl(this.takeId) : api.audioUrl(this.songId, name, this.key);
       this.buffers[name] = fetch(url)
         .then((r) => {
           if (!r.ok) throw new Error(name === 'you' ? "Your recording couldn't be loaded." : "The song couldn't be loaded.");

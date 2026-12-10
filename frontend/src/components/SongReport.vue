@@ -6,12 +6,13 @@
       <ResultHero ref="hero" :score="report.scores.overall" :measures="measures" :print="print" :detail="detail" :headline="headline"
         caption="The song, clockwise from the top. Gold notes you hit, colored ones were off pitch, thin ones you didn't sing. The bright line is your voice.">
         <template #actions>
-          <button v-if="worstPart && canSing" class="btn btn-main" @click="$emit('practice', worstPart)">Practice your weakest part</button>
-          <button v-if="canSing" class="btn" :class="{ 'btn-main': !worstPart }" @click="$emit('again')">Sing it again</button>
+          <button v-if="ownKey && canSing" class="btn btn-main" @click="$emit('key', ownKey.key_shift)">{{ ownKey.key_shift ? `Move the song ${keyName(ownKey.key_shift).toLowerCase()}` : 'Go back to the original key' }}</button>
+          <button v-if="worstPart && canSing && !ownKey" class="btn btn-main" @click="$emit('practice', worstPart)">Practice your weakest part</button>
+          <button v-if="canSing" class="btn" :class="{ 'btn-main': !worstPart && !ownKey }" @click="$emit('again')">Sing it again</button>
           <button class="btn" @click="$emit('back')">{{ backText }}</button>
         </template>
       </ResultHero>
-      <ListenBack :take="report.take" :notes="chartNotes" :curve="curve" :from="from" :to="to" :lyrics="lyrics" :with-song="canSing"
+      <ListenBack :take="report.take" :music-key="musicKey" :notes="chartNotes" :curve="curve" :from="from" :to="to" :lyrics="lyrics" :with-song="canSing"
         :can-practice="canSing" :legend="legend" @time="$refs.hero && $refs.hero.setPlayhead($event)" @practice="$emit('practice', $event)" />
     </div>
 
@@ -62,6 +63,7 @@ import TipsList from './TipsList.vue';
 import TimelineChart from './TimelineChart.vue';
 import { formatTime } from '../lib/music';
 import { lyricAt } from '../lib/lyrics';
+import { keyName } from '../lib/voice';
 
 export default {
   name: 'SongReport',
@@ -77,7 +79,17 @@ export default {
   },
   computed: {
     hasLyrics() { return !!(this.lyrics && this.lyrics.found); },
-    headline() { const t = this.report.take; return t.is_best && t.previous_best != null ? 'New best take' : ''; },
+    ownKey() { return this.report.own_key || null; },
+    /** Play the music back in the key you sang in. */
+    musicKey() {
+      const free = this.report.free_key;
+      return free != null ? (((Math.round(free) % 12) + 18) % 12) - 6 : this.report.key_shift || 0;
+    },
+    headline() {
+      if (this.ownKey) return 'Right tune, other key';
+      const t = this.report.take;
+      return t.is_best && t.previous_best != null ? 'New best take' : '';
+    },
     measures() {
       const s = this.report.scores;
       return [
@@ -90,6 +102,7 @@ export default {
       if (c.flat) parts.push(`${c.flat} too low`);
       if (c.sharp) parts.push(`${c.sharp} too high`);
       if (c.missed) parts.push(`${c.missed} not sung`);
+      if (this.ownKey) return `You followed the tune, ${keyName(this.ownKey.steps).toLowerCase()} than the music. In your own key this take is worth ${this.ownKey.overall}.`;
       return `You hit ${c.hit} of ${c.total} notes${parts.length ? `, with ${parts.join(', ')}` : ''}.`;
     },
     worstPart() { return [...this.report.practice_sections].sort((a, b) => a.hit_pct - b.hit_pct)[0] || null; },
@@ -116,6 +129,7 @@ export default {
   },
   methods: {
     formatTime,
+    keyName,
     lyricFor(t) { return lyricAt(this.lyrics, t + 0.05); },
     sectionLyric(sec) {
       if (!this.hasLyrics) return '';

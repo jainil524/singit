@@ -164,3 +164,34 @@ def test_freestyle_endpoint(client):
     assert body["scores"]["accuracy"] >= 85 and body["range"]["low"] == "A3"
     quiet = client.post("/api/freestyle", files={"audio": ("rec.wav", wav_bytes(np.zeros(SR * 2, np.float32)), "audio/wav")})
     assert quiet.status_code == 422
+
+
+# ---------- singing in your own key ----------
+
+def test_another_key_with_music_is_explained(melody):
+    """The tune was right, three steps lower than the music: say so, and say what it was worth there."""
+    r = compare_to_song(melody, user_track(transpose=-3))
+    assert r["scores"]["overall"] < 50
+    assert r["own_key"] == {"steps": -3, "key_shift": -3, "overall": r["own_key"]["overall"]}
+    assert r["own_key"]["overall"] >= 90
+    assert r["tips"][0]["kind"] == "key" and "3 steps lower" in r["tips"][0]["title"]
+
+
+def test_moved_music_scores_like_the_original(melody):
+    """With the song moved down 5 steps, singing it there is perfect, and singing the old key is not."""
+    r = compare_to_song(melody, user_track(transpose=-5), key_shift=-5)
+    assert r["scores"]["overall"] >= 90 and r["own_key"] is None and r["key_shift"] == -5
+    assert r["notes"][0]["target_midi"] == round(melody["notes"][0]["midi"] - 5, 2)
+    assert compare_to_song(melody, user_track(), key_shift=-5)["scores"]["overall"] < 50
+
+
+def test_without_music_any_key_is_right(melody):
+    for k in (-6, -2.4, 1, 4.6):
+        r = compare_to_song(melody, user_track(transpose=k), free_key=True)
+        assert r["scores"]["overall"] >= 90, (k, r["scores"])
+        assert abs(r["free_key"] - (k if k < 6 else k - 12)) < 0.2
+
+
+def test_flat_is_not_another_key(melody):
+    r = compare_to_song(melody, user_track(cents=-70))
+    assert r["own_key"] is None

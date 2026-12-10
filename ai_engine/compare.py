@@ -4,15 +4,11 @@ import numpy as np
 from freestyle import AnalysisError
 from music import midi_to_name
 from pitch import FPS, PitchTrack, curve_to_list, list_to_curve
+from voice import find_key, fold, wrap_key
 
 HIT_CENTS = 50
 MAX_LAG_S = 0.75  # absorbs device latency incl. Bluetooth headphones
 TIMING_OK_S = 0.15
-
-
-def _fold(d):
-    """Map a semitone difference into [-6, 6) (ignore octaves)."""
-    return (np.asarray(d) + 6) % 12 - 6
 
 
 def _user_on_song_grid(user: PitchTrack, offset_s: float, n: int) -> np.ndarray:
@@ -38,8 +34,8 @@ def _best_lag(ref: np.ndarray, usr: np.ndarray, max_lag: int) -> int:
         both = ~np.isnan(r) & ~np.isnan(u)
         if both.sum() < FPS:  # need at least ~1 s overlap
             continue
-        d = _fold(u[both] - r[both])
-        d = _fold(d - np.median(d))  # ignore a constant flat/sharp tuning offset
+        d = fold(u[both] - r[both])
+        d = fold(d - np.median(d))  # ignore a constant flat/sharp tuning offset
         score = np.mean(np.abs(d) < 0.5) * both.sum() * (1 - 0.002 * abs(lag))  # prefer small lags on ties
         if score > best_score:
             best_lag, best_score = lag, score
@@ -47,18 +43,20 @@ def _best_lag(ref: np.ndarray, usr: np.ndarray, max_lag: int) -> int:
 
 
 def compare_to_song(melody: dict, user: PitchTrack, offset_s: float = 0.0, sung_until_s: float | None = None,
-                    sung_from_s: float = 0.0, hit_cents: float = HIT_CENTS) -> dict:
+                    sung_from_s: float = 0.0, hit_cents: float = HIT_CENTS, key_shift: int = 0, free_key: bool = False) -> dict:
     """
     melody: {"fps", "curve": [...], "notes": [{start, end, midi}]}
     offset_s: song time 0 happened `offset_s` seconds after the recording started.
     sung_until_s: song time when the user stopped (only notes before it are scored).
     sung_from_s: song time where the user started (for practicing a section).
     hit_cents: how far from the singer's pitch still counts as a hit.
+    key_shift: semitones the music was moved. The singer's notes move with it.
+    free_key: no music was playing, so any key is right. Find the one that was sung and judge in that.
     """
     if user.voiced_seconds < 1.0:
         raise AnalysisError("We couldn't hear you singing. Check your microphone, sing a bit louder, "
                             "and make sure you're wearing headphones.")
-    ref = list_to_curve(melody["curve"])
+    ref = list_to_curve(melody["curve"]) + key_shift
     n = len(ref)
     usr = _user_on_song_grid(user, offset_s, n)
 
@@ -67,11 +65,9 @@ def compare_to_song(melody: dict, user: PitchTrack, offset_s: float = 0.0, sung_
     if lag:
         usr = _user_on_song_grid(user, offset_s + lag / FPS, n)
 
-    both = ~np.isnan(ref) & ~np.isnan(usr)
-    octave_shift = 0
-    if both.sum() >= FPS // 2:
-        octave_shift = int(12 * np.round(np.median(usr[both] - ref[both]) / 12))
-    usr_cmp = usr - octave_shift
+    away, follows = find_key(ref, usr)  # how far from the music you sang, and how well you followed the tune there
+    moved = key_shift + (away if free_key else 0.0)
+    ref = ref + (away if free_key else 0.0)
 
     if sung_until_s is None:
         voiced_idx = np.where(~np.isnan(usr))[0]
@@ -81,10 +77,63 @@ def compare_to_song(melody: dict, user: PitchTrack, offset_s: float = 0.0, sung_
     voiced_idx = np.where(~np.isnan(usr))[0]
     first_sung = voiced_idx[0] / FPS if len(voiced_idx) else 0.0
     start_from = max(sung_from_s - 0.05, first_sung - 1.0)
-    notes = [nt for nt in melody["notes"] if nt["end"] > start_from and nt["start"] < sung_until_s - 0.1]
+    notes = [{**nt, "midi": nt["midi"] + moved} for nt in melody["notes"]
+             if nt["end"] > start_from and nt["start"] < sung_until_s - 0.1]
     if not notes:
         raise AnalysisError("You stopped before the singer started. Sing along a bit longer.")
 
+    octave_shift = _octave(ref, usr)
+    rows = _judge(notes, usr - octave_shift, hit_cents)
+    scores = _scores(rows)
+    own_key = None if free_key else _own_key(notes, ref, usr, hit_cents, away, follows, key_shift)
+    sung_rows = [r for r in rows if r["verdict"] != "missed"]
+    weak = _weak_sections(rows)
+
+    return {
+        "mode": "song",
+        "scores": {k: round(v) for k, v in scores.items()},
+        "counts": {
+            "total": len(rows), "hit": sum(r["verdict"] == "hit" for r in rows),
+            "flat": sum(r["verdict"] == "flat" for r in rows),
+            "sharp": sum(r["verdict"] == "sharp" for r in rows),
+            "missed": sum(r["verdict"] == "missed" for r in rows),
+        },
+        "hit_cents": hit_cents,
+        "octave_shift": octave_shift,
+        "key_shift": key_shift,
+        "free_key": round(float(away), 2) if free_key else None,
+        "own_key": own_key,
+        "latency_ms": round((offset_s + lag / FPS) * 1000),
+        "fine_lag_ms": round(lag / FPS * 1000),
+        "sung_until": round(float(sung_until_s), 2),
+        "sung_from": round(float(sung_from_s), 2),
+        "notes": rows,
+        "user_curve": {"fps": FPS, "midi": curve_to_list(usr)},
+        "practice_sections": weak,
+        "tips": _tips(rows, sung_rows, octave_shift, scores["pitch"], scores["timing"], scores["stability"], weak,
+                      own_key, away if free_key else None),
+    }
+
+
+def _octave(ref: np.ndarray, usr: np.ndarray) -> int:
+    both = ~np.isnan(ref) & ~np.isnan(usr)
+    return int(12 * np.round(np.median(usr[both] - ref[both]) / 12)) if both.sum() >= FPS // 2 else 0
+
+
+def _own_key(notes, ref, usr, hit_cents, away, follows, key_shift) -> dict | None:
+    """The tune was right but in another key than the music. Say so, and what it is worth in that key."""
+    steps = int(round(away))
+    both = ~np.isnan(ref) & ~np.isnan(usr)
+    # music sits on whole steps: being 70 cents under it the whole time is singing flat, not another key
+    if steps == 0 or abs(away - steps) > 0.3 or follows < 0.45 or follows - float(np.mean(np.abs(fold(usr[both] - ref[both])) < 0.5)) < 0.25:
+        return None
+    there = [{**nt, "midi": nt["midi"] + away} for nt in notes]
+    scores = _scores(_judge(there, usr - _octave(ref + away, usr), hit_cents))
+    return {"steps": steps, "key_shift": wrap_key(key_shift + steps), "overall": round(scores["overall"])}
+
+
+def _judge(notes: list[dict], usr_cmp: np.ndarray, hit_cents: float) -> list[dict]:
+    """One row per note of the singer. usr_cmp is the voice in the singer's octave."""
     rows = []
     prev_round = None
     for idx, nt in enumerate(notes):
@@ -108,7 +157,7 @@ def compare_to_song(melody: dict, user: PitchTrack, offset_s: float = 0.0, sung_
             sung = float(np.median(body))
             err = (sung - target) * 100
             if abs(err) > 900:  # a different octave just for this note; forgive the octave
-                err = float(_fold((sung - target)) * 100)
+                err = float(fold((sung - target)) * 100)
             verdict = "hit" if abs(err) <= hit_cents else ("flat" if err < 0 else "sharp")
 
             timing = None
@@ -128,11 +177,12 @@ def compare_to_song(melody: dict, user: PitchTrack, offset_s: float = 0.0, sung_
         prev_round = round(target)
         rows.append(row)
 
-    total = len(rows)
-    sung_rows = [r for r in rows if r["verdict"] != "missed"]
-    hits = sum(r["verdict"] == "hit" for r in rows)
-    durs = np.array([r["duration"] for r in rows])
+    return rows
 
+
+def _scores(rows: list[dict]) -> dict:
+    sung_rows = [r for r in rows if r["verdict"] != "missed"]
+    durs = np.array([r["duration"] for r in rows])
     if sung_rows:
         errs = np.array([abs(r["cents"]) for r in sung_rows])
         w = np.array([r["duration"] for r in sung_rows])
@@ -144,34 +194,11 @@ def compare_to_song(melody: dict, user: PitchTrack, offset_s: float = 0.0, sung_
         stability_score = float(np.clip(100 - (np.median(stab) - 10) * 100 / 50, 0, 100)) if stab else 100.0
     else:
         pitch_score = timing_score = stability_score = 0.0
-
-    notes_hit = 100 * hits / total
+    notes_hit = 100 * sum(r["verdict"] == "hit" for r in rows) / len(rows)
     completion = 100 * float(durs[[r["verdict"] != "missed" for r in rows]].sum() / durs.sum())
     overall = 0.40 * pitch_score + 0.25 * notes_hit + 0.15 * timing_score + 0.10 * completion + 0.10 * stability_score
-
-    return {
-        "mode": "song",
-        "scores": {
-            "overall": round(overall), "pitch": round(pitch_score), "notes_hit": round(notes_hit),
-            "timing": round(timing_score), "completion": round(completion), "stability": round(stability_score),
-        },
-        "counts": {
-            "total": total, "hit": hits,
-            "flat": sum(r["verdict"] == "flat" for r in rows),
-            "sharp": sum(r["verdict"] == "sharp" for r in rows),
-            "missed": sum(r["verdict"] == "missed" for r in rows),
-        },
-        "hit_cents": hit_cents,
-        "octave_shift": octave_shift,
-        "latency_ms": round((offset_s + lag / FPS) * 1000),
-        "fine_lag_ms": round(lag / FPS * 1000),
-        "sung_until": round(float(sung_until_s), 2),
-        "sung_from": round(float(sung_from_s), 2),
-        "notes": rows,
-        "user_curve": {"fps": FPS, "midi": curve_to_list(usr)},
-        "practice_sections": _weak_sections(rows),
-        "tips": _tips(rows, sung_rows, octave_shift, pitch_score, timing_score, stability_score, _weak_sections(rows)),
-    }
+    return {"overall": overall, "pitch": pitch_score, "notes_hit": notes_hit, "timing": timing_score,
+            "completion": completion, "stability": stability_score}
 
 
 def _weak_sections(rows, window_s=10.0):
@@ -204,12 +231,25 @@ def _fmt_t(s):
     return f"{int(s // 60)}:{int(s % 60):02d}"
 
 
-def _tips(rows, sung_rows, octave_shift, pitch_score, timing_score, stability_score, weak=()):
+def steps_text(n: int) -> str:
+    """-3 -> '3 steps lower'"""
+    return f"{abs(n)} {'step' if abs(n) == 1 else 'steps'} {'lower' if n < 0 else 'higher'}"
+
+
+def _tips(rows, sung_rows, octave_shift, pitch_score, timing_score, stability_score, weak=(), own_key=None, free_key=None):
     tips = []
 
     def add(kind, title, text):
         tips.append({"kind": kind, "title": title, "text": text})
 
+    if own_key:
+        add("key", f"You sang it {steps_text(own_key['steps'])}",
+            f"You followed the tune, but {steps_text(own_key['steps'])} than the music, so most notes counted as off. "
+            f"In your own key this take is worth {own_key['overall']}. Move the song's key, and the music comes to you.")
+        return tips
+    if free_key is not None and abs(round(free_key)) >= 1:
+        add("info", f"Your key was {steps_text(round(free_key))}",
+            "You sang without music, so any key is right. You were scored in yours.")
     if octave_shift:
         direction = "lower" if octave_shift < 0 else "higher"
         add("info", f"You sang an octave {direction}",

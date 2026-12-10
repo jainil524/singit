@@ -226,7 +226,7 @@ export class Compass {
       const on = pc === active;
       const sharp = isSharpKey(pc);
       const size = Math.max(11, half * (sharp ? 0.042 : 0.058));
-      ctx.font = `${on ? 750 : 600} ${on ? size * 1.3 : size}px ${FONT}`;
+      ctx.font = `${on ? 750 : 600} ${size}px ${FONT}`;
       ctx.fillStyle = on ? `rgb(${centered ? C.voice : C.off})` : `rgba(${sharp ? C.ink : C.light},${sharp ? 0.55 : 0.95})`;
       if (C.daylight && !on) ctx.fillStyle = `rgba(${sharp ? C.ink : C.deep},${sharp ? 0.6 : 1})`;
       ctx.fillText(NOTE_NAMES[pc], Math.cos(a) * rName, Math.sin(a) * rName + size * 0.08);

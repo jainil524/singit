@@ -1,5 +1,6 @@
 """Singit engine: HTTP API for singing analysis, the song library, your takes and settings."""
 import asyncio
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,11 +16,13 @@ from freestyle import AnalysisError, analyze_freestyle
 from pitch import SR, track_pitch
 from songs import SongError, SongStore, display_names
 from takes import HIT_CENTS, SettingError, TakeStore, change_settings, read_settings
+from transpose import is_ready, move_song, moved_file
+from voice import KEYS, fits, profile_from_test, suggest
 
 HERE = Path(__file__).parent
 CACHE_DIR = Path(os.environ.get("SINGIT_CACHE", HERE / "cache"))  # prepared songs
 DATA_DIR = Path(os.environ.get("SINGIT_DATA", HERE / "data"))     # the database and your recordings
-VERSION = 3  # raise together with ENGINE in frontend/src/App.vue when the page needs a newer engine
+VERSION = 4  # raise together with ENGINE in frontend/src/App.vue when the page needs a newer engine
 MAX_UPLOAD = 160 * 1024 * 1024
 
 store: SongStore | None = None
@@ -195,15 +198,67 @@ def get_melody(song_id: str):
     return get_store().melody(song_id)
 
 
+def _check_key(shift: int) -> int:
+    if shift not in KEYS:
+        raise HTTPException(400, "A song can be moved by up to 6 steps in each direction.")
+    return shift
+
+
 @app.get("/api/songs/{song_id}/audio/{track}")
-def get_audio(song_id: str, track: str):
+async def get_audio(song_id: str, track: str, key: int = 0):
+    """The song, or only its music. In another key it is made on request, which takes a few seconds the first time."""
     if track not in ("original", "instrumental"):
         raise HTTPException(404, "Unknown track.")
     _song_or_404(song_id)
-    p = get_store().file(song_id, f"{track}.mp3")
-    if not p:
+    if not get_store().file(song_id, f"{track}.mp3"):
         raise HTTPException(404, "This track isn't ready yet.")
-    return FileResponse(p, media_type="audio/mpeg")
+    folder = get_store().dir / song_id
+    if _check_key(key) and not is_ready(folder, key):
+        await _move(song_id, key)
+    return FileResponse(moved_file(folder, track, key), media_type="audio/mpeg")
+
+
+async def _move(song_id: str, shift: int):
+    try:
+        await asyncio.to_thread(move_song, get_store().dir / song_id, shift)
+    except Exception as e:  # noqa: BLE001
+        print(f"Couldn't move {song_id} by {shift}: {e}")
+        raise HTTPException(500, "The music couldn't be moved to that key. Try another key, or use the original one.")
+
+
+def _key_info(song_id: str, meta: dict) -> dict:
+    shift = meta.get("key_shift") or 0
+    info = {"shift": shift, "ready": shift == 0 or is_ready(get_store().dir / song_id, shift), "suggested": None, "fits": None}
+    voice = get_takes().voice()
+    if voice:
+        info["fits"] = fits(get_store().melody(song_id)["notes"], voice)
+        info["suggested"] = suggest(info["fits"])
+    return info
+
+
+@app.get("/api/songs/{song_id}/key")
+def get_key(song_id: str):
+    """The key this song is set to, and how well each key suits your voice."""
+    return _key_info(song_id, _ready_or_409(song_id))
+
+
+class KeyIn(BaseModel):
+    shift: int
+
+
+@app.put("/api/songs/{song_id}/key")
+async def put_key(song_id: str, body: KeyIn):
+    """Remember the key. The page then asks /key/prepare for the music, so choosing stays instant."""
+    _ready_or_409(song_id)
+    meta = get_store().db.change_song(song_id, {"key_shift": _check_key(body.shift)})
+    return _key_info(song_id, meta)
+
+
+@app.post("/api/songs/{song_id}/key/prepare")
+async def prepare_key(song_id: str, body: KeyIn):
+    _ready_or_409(song_id)
+    await _move(song_id, _check_key(body.shift))
+    return {"ready": True, "shift": body.shift}
 
 
 def _ready_or_409(song_id: str) -> dict:
@@ -283,7 +338,9 @@ def delete_lyrics(song_id: str):
 
 @app.post("/api/songs/{song_id}/score")
 async def score_song(song_id: str, audio: UploadFile = File(...), offset: float = Form(0.0),
-                     sung_until: float | None = Form(None), sung_from: float = Form(0.0)):
+                     sung_until: float | None = Form(None), sung_from: float = Form(0.0), key: int = Form(0),
+                     free_key: bool = Form(False)):
+    _check_key(key)
     meta = _song_or_404(song_id)
     if meta.get("status") != "ready":
         raise HTTPException(409, "This song is still being prepared.")
@@ -293,7 +350,7 @@ async def score_song(song_id: str, audio: UploadFile = File(...), offset: float 
     def work():
         strictness = read_settings(get_store().db)["strictness"]
         report = compare_to_song(melody, _track_from_bytes(data), offset_s=offset, sung_until_s=sung_until,
-                                 sung_from_s=sung_from, hit_cents=HIT_CENTS[strictness])
+                                 sung_from_s=sung_from, hit_cents=HIT_CENTS[strictness], key_shift=key, free_key=free_key)
         name, by = display_names(meta)
         song = {"id": song_id, "name": name, "by": by, "thumbnail": meta.get("thumbnail"), "note_count": meta.get("note_count")}
         return {**report, "take": get_takes().add("song", report, data, song=song)}
@@ -302,6 +359,35 @@ async def score_song(song_id: str, audio: UploadFile = File(...), offset: float 
         return await asyncio.to_thread(work)
     except AnalysisError as e:
         raise HTTPException(422, str(e))
+
+
+# ---------- your voice ----------
+
+@app.get("/api/voice")
+def get_voice():
+    return {"voice": get_takes().voice()}
+
+
+@app.post("/api/voice")
+async def test_voice(audio: UploadFile = File(...), marks: str = Form("[]")):
+    """The guided voice test. marks: JSON list of the seconds at which its second and third part began."""
+    data = await _read_upload(audio)
+    try:
+        parts = [float(m) for m in json.loads(marks)]
+    except (ValueError, TypeError):
+        raise HTTPException(400, "The voice test sent something unreadable. Try it again.")
+    try:
+        profile = await asyncio.to_thread(lambda: profile_from_test(_track_from_bytes(data), parts))
+    except AnalysisError as e:
+        raise HTTPException(422, str(e))
+    get_takes().set_voice(profile)
+    return {"voice": get_takes().voice()}
+
+
+@app.delete("/api/voice")
+def forget_voice():
+    get_takes().set_voice(None)
+    return {"voice": get_takes().voice()}
 
 
 # ---------- your takes ----------

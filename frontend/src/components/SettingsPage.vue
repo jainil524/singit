@@ -21,9 +21,24 @@
         <SettingRow name="Effects" about="The moving background, sparks and glints. Choose less if your computer struggles or you prefer it still.">
           <div class="choice" role="radiogroup" aria-label="Effects"><button v-for="o in effects" :key="o[0]" role="radio" :aria-checked="String(prefs.effects === o[0])" @click="set('effects', o[0])">{{ o[1] }}</button></div>
         </SettingRow>
+        <SettingRow name="Key style" about="How notes, keys and your voice look while you sing. Change it on the stage too, with the Keys button.">
+          <span class="quiet small">{{ styleName }}</span>
+        </SettingRow>
+        <KeyStylePicker class="picker" :value="prefs.key_style" @input="set('key_style', $event)" />
         <SettingRow name="Lyrics size" about="On the singing screen.">
           <div class="choice" role="radiogroup" aria-label="Lyrics size"><button v-for="o in sizes" :key="o[0]" role="radio" :aria-checked="String(prefs.lyrics_size === o[0])" @click="set('lyrics_size', o[0])">{{ o[1] }}</button></div>
         </SettingRow>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="heading">Your voice</h2>
+      <div class="plate rows">
+        <SettingRow name="Your range" :about="voiceAbout">
+          <button class="btn" :class="{ 'btn-main': !voice.profile || voice.profile.source !== 'test' }" @click="openVoiceTest"><Icon name="mic" :size="18" /> {{ voice.profile && voice.profile.source === 'test' ? 'Test again' : 'Find my range' }}</button>
+          <button v-if="voice.profile && voice.profile.source === 'test'" class="btn" @click="forgetVoice">Forget it</button>
+        </SettingRow>
+        <RangeKeys v-if="voice.profile" class="range" :you="[voice.profile.low, voice.profile.high]" :song="[voice.profile.comfy_low, voice.profile.comfy_high]" />
       </div>
     </section>
 
@@ -74,6 +89,10 @@
 <script>
 import Icon from './Icon.vue';
 import SettingRow from './SettingRow.vue';
+import KeyStylePicker from './KeyStylePicker.vue';
+import RangeKeys from './RangeKeys.vue';
+import { KEY_STYLES } from '../lib/keys';
+import { voice, setVoice, openVoiceTest, loadVoice } from '../lib/voice';
 import { api } from '../lib/api';
 import { THEMES } from '../lib/themes';
 import { prefs, setPref } from '../lib/prefs';
@@ -85,7 +104,7 @@ const GOALS = [5, 10, 15, 20, 30, 45, 60, 90];
 
 export default {
   name: 'SettingsPage',
-  components: { Icon, SettingRow },
+  components: { Icon, SettingRow, KeyStylePicker, RangeKeys },
   data() {
     return {
       prefs, themes: THEMES, goals: GOALS, goal: prefs.goal_minutes, error: null, storage: null, asking: null, done: null,
@@ -93,10 +112,17 @@ export default {
       effects: [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']],
       sizes: [['normal', 'Normal'], ['large', 'Large'], ['huge', 'Extra large']],
       strictness: [['gentle', 'Gentle'], ['normal', 'Normal'], ['strict', 'Strict']],
-      backings: [['original', 'The singer'], ['instrumental', 'Music only']],
+      backings: [['original', 'The singer'], ['instrumental', 'Music only'], ['silent', 'No music']], voice,
     };
   },
   computed: {
+    styleName() { return (KEY_STYLES.find((s) => s.id === this.prefs.key_style) || KEY_STYLES[0]).name; },
+    voiceAbout() {
+      const p = this.voice.profile;
+      if (!p) return 'A 1-minute test finds the lowest and highest notes that feel good to you. Then every song can suggest the key that suits you.';
+      const what = `${p.low_name} to ${p.high_name}, closest to a ${p.voice_type.toLowerCase()} voice. The gold part is where you sing most easily.`;
+      return p.source === 'test' ? what : `A first guess from what you sang: ${what} The test makes it exact.`;
+    },
     goalIndex() { return GOALS.reduce((best, g, i) => (Math.abs(g - this.goal) < Math.abs(GOALS[best] - this.goal) ? i : best), 0); },
     heard() {
       if (this.note != null) return `I hear ${midiToName(this.note)}. Your microphone works.`;
@@ -112,6 +138,7 @@ export default {
   },
   watch: { 'prefs.goal_minutes'(v) { this.goal = v; } },
   activated() {
+    loadVoice(true);
     this.done = null;
     this.refresh();
     this.findMics();
@@ -127,6 +154,10 @@ export default {
     async saveGoal() {
       await this.set('goal_minutes', this.goal);
       refreshProgress();
+    },
+    openVoiceTest,
+    async forgetVoice() {
+      try { setVoice((await api.forgetVoice()).voice); } catch (e) { this.error = e.message; }
     },
     async refresh() { try { this.storage = await api.storage(); } catch (e) { this.error = e.message; } },
     async wipe(w) {
@@ -180,6 +211,8 @@ export default {
 .settings { display: grid; gap: 2.4rem; padding-top: 2.1rem; max-width: calc(1180px + 2 * var(--gutter)); }
 .page-title { justify-self: start; }
 section { display: grid; gap: 1.1rem; }
+.picker { padding: 0.3rem 0 1.3rem; border-bottom: 1px solid var(--line); }
+.range { padding: 0.6rem 0 1.9rem; }
 .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
 .themes button { position: relative; display: grid; text-align: left; border: 1px solid transparent; outline: 1px solid color-mix(in srgb, var(--edge) 45%, transparent); transition: outline-color 0.2s, transform 0.3s var(--ease); }
 .themes button:hover { transform: translateY(-3px); outline-color: var(--edge); }

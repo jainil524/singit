@@ -35,14 +35,14 @@ export default {
 </script>
 
 <style scoped>
-.lyrics { --k: 1; text-align: center; min-height: clamp(5rem, 15vh, 9rem); display: grid; align-content: center; justify-items: center; gap: 0.3rem; padding: 0 1rem; }
+.lyrics { --k: 1; --line: calc(var(--k) * clamp(1.6rem, min(4vw, 5.4vh), 3.1rem)); text-align: center; height: calc(var(--line) * 2.5 + var(--k) * clamp(1rem, 1.8vw, 1.35rem) * 1.5 + 0.6rem); display: grid; grid-template-rows: 1fr auto; align-items: center; justify-items: center; gap: 0.3rem; padding: 0 1rem; overflow: hidden; }
 p { max-width: 30ch; overflow-wrap: anywhere; }
-.line { font-size: calc(var(--k) * clamp(1.6rem, min(4vw, 5.4vh), 3.1rem)); font-weight: 600; font-stretch: 104%; line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; max-width: 26ch; }
+.line { font-size: var(--line); max-height: 2.5em; overflow: hidden; font-weight: 600; font-stretch: 104%; line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; max-width: 26ch; }
 .line span { background: linear-gradient(90deg, var(--gold), var(--light) var(--p), var(--ink) calc(var(--p) + 1%)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-block: 0.15em; }
 .large { --k: 1.25; }
 .huge { --k: 1.55; }
 .waiting { color: var(--ink-3); font-weight: 450; font-variant-numeric: tabular-nums; }
-.next { color: var(--ink-2); font-size: calc(var(--k) * clamp(1rem, 1.8vw, 1.35rem)); min-height: 1.5em; max-width: 60ch; }
+.next { color: var(--ink-2); font-size: calc(var(--k) * clamp(1rem, 1.8vw, 1.35rem)); height: 1.5em; max-width: 60ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rise-enter-active { transition: opacity 0.16s, transform 0.22s var(--ease); }
 .rise-leave-active { transition: opacity 0.08s; }
 .rise-enter { opacity: 0; transform: translateY(0.35em); }

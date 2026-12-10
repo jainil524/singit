@@ -36,6 +36,7 @@
         <SettingsPage v-else key="x" />
       </keep-alive>
     </main>
+    <VoiceTest v-if="voice.testing" />
   </div>
 </template>
 
@@ -46,20 +47,22 @@ import SongMode from './components/SongMode.vue';
 import ProgressPage from './components/ProgressPage.vue';
 import SettingsPage from './components/SettingsPage.vue';
 import { loadPrefs, readLocal, setStage, writeLocal } from './lib/prefs';
+import { voice, loadVoice } from './lib/voice';
+import VoiceTest from './components/VoiceTest.vue';
 import { progress, refreshProgress } from './lib/progress';
 
 const PAGES = [{ id: 'freestyle', name: 'Freestyle' }, { id: 'song', name: 'Songs' }, { id: 'progress', name: 'Progress' }, { id: 'settings', name: 'Settings' }];
 
-const ENGINE = 3; // the engine version this page needs
+const ENGINE = 4; // the engine version this page needs
 
 export default {
   name: 'App',
-  components: { HallBackground, FreestyleMode, SongMode, ProgressPage, SettingsPage },
+  components: { HallBackground, FreestyleMode, SongMode, ProgressPage, SettingsPage, VoiceTest },
   data() {
     const saved = readLocal('singit-page');
     return {
       pages: PAGES, page: PAGES.some((p) => p.id === saved) ? saved : 'freestyle',
-      engineDown: false, engineOld: false, stage: false, level: 0, songId: null, songPart: null, takeId: null, progress,
+      engineDown: false, engineOld: false, stage: false, level: 0, songId: null, songPart: null, takeId: null, progress, voice,
     };
   },
   computed: {
@@ -77,6 +80,7 @@ export default {
   },
   mounted() {
     refreshProgress();
+    loadVoice();
     this.checkEngine();
     this.healthTimer = setInterval(this.checkEngine, 8000);
   },
@@ -112,6 +116,7 @@ export default {
       }
       if (was && !this.engineDown && !this.engineOld) {
         loadPrefs();
+        loadVoice(true);
         refreshProgress();
       }
     },

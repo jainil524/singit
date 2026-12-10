@@ -7,19 +7,28 @@ from pathlib import Path
 
 from audio_io import load_audio, save_voice
 from db import Database
+from voice import grow, histogram, profile_from_takes
 
 # key -> (default, allowed values or a (low, high) range)
 SETTINGS = {
     "theme": ("aurum", ("aurum", "crimson", "jade", "nocturne", "pearl")),
     "effects": ("full", ("full", "calm", "off")),
     "lyrics_size": ("normal", ("normal", "large", "huge")),
-    "backing": ("original", ("original", "instrumental")),
+    "key_style": ("gilded", ("gilded", "resonance", "ember", "crystal", "silk", "ink")),
+    "backing": ("original", ("original", "instrumental", "silent")),
     "strictness": ("normal", ("gentle", "normal", "strict")),
     "goal_minutes": (10, (1, 180)),
     "keep_recordings": (True, (True, False)),
 }
 
 HIT_CENTS = {"gentle": 70, "normal": 50, "strict": 30}
+
+
+VOICE = "voice_test"  # kept next to the settings, but not one a page may set freely
+
+
+def _pitches(report: dict) -> dict:
+    return histogram((report.get("user_curve") or report.get("pitch_curve") or {}).get("midi") or [])
 
 
 class SettingError(Exception):
@@ -70,11 +79,27 @@ class TakeStore:
             seconds = report["duration_s"]
         take_id = self.db.add_take(
             kind=kind, overall=scores["overall"], seconds=round(max(0.0, seconds), 1), coverage=coverage, scores=scores,
-            report=report, song=song, audio_shift=report.get("latency_ms", 0) / 1000)
+            report=report, song=song, audio_shift=report.get("latency_ms", 0) / 1000,
+            key_shift=report.get("key_shift") or 0, pitches=_pitches(report))
         if read_settings(self.db)["keep_recordings"]:
             self._save_audio(take_id, recording)
         is_best = bool(song) and coverage >= 0.5 and (previous is None or scores["overall"] > previous)
         return {**self.db.take(take_id), "is_best": is_best, "previous_best": previous}
+
+    # ---------- your voice ----------
+    def voice(self) -> dict | None:
+        """Your range: from the voice test if you did it, else guessed from what you sang."""
+        for take_id in self.db.takes_without_pitches():  # from before Singit kept these
+            self.db.set_pitches(take_id, _pitches(self.db.take_report(take_id) or {}))
+        sung = self.db.pitches()
+        tested = self.db.settings().get(VOICE)
+        return grow(tested, sung) if tested else profile_from_takes(sung)
+
+    def set_voice(self, profile: dict | None):
+        if profile:
+            self.db.set_settings({VOICE: profile})
+        else:
+            self.db.forget_setting(VOICE)
 
     def _save_audio(self, take_id: int, recording: bytes):
         path = self.dir / f"take-{take_id}.ogg"
@@ -133,13 +158,14 @@ class TakeStore:
     def csv(self) -> str:
         out = io.StringIO()
         w = csv.writer(out)
-        w.writerow(["Date", "Kind", "Song", "Singer", "Score", "Seconds sung", "Part of song", "Pitch", "Timing", "Steadiness"])
+        w.writerow(["Date", "Kind", "Song", "Singer", "Score", "Seconds sung", "Part of song", "Pitch", "Timing", "Steadiness",
+                    "Key moved"])
         for t in self.db.takes(limit=1_000_000):
             s = t["scores"]
             w.writerow([datetime.fromtimestamp(t["at"]).strftime("%Y-%m-%d %H:%M"), t["kind"], _cell(t["song_name"]),
                         _cell(t["song_by"]), t["overall"], round(t["seconds"]),
                         f"{t['coverage']:.0%}" if t["kind"] == "song" else "", s.get("pitch", s.get("accuracy", "")),
-                        s.get("timing", ""), s.get("stability", "")])
+                        s.get("timing", ""), s.get("stability", ""), t["key_shift"] or ""])
         return out.getvalue()
 
 

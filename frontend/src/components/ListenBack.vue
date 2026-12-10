@@ -68,6 +68,7 @@ export default {
     withSong: { type: Boolean, default: false }, // the song is still in the library
     canPractice: { type: Boolean, default: false },
     legend: { type: Array, default: () => [] },
+    musicKey: { type: Number, default: 0 },      // the key the music was in
   },
   data() {
     return {
@@ -78,7 +79,7 @@ export default {
   computed: {
     backings() { return [{ id: 'instrumental', name: 'Music' }, { id: 'original', name: 'Singer' }, { id: null, name: 'Only you' }]; },
     status() {
-      if (this.loading) return 'Loading the sound…';
+      if (this.loading) return this.musicKey && this.backing ? 'Moving the music to your key…' : 'Loading the sound…';
       if (this.solo === 'original') return 'The singer';
       if (this.solo === 'you') return 'You';
       return '';
@@ -112,7 +113,7 @@ export default {
   },
   created() {
     this.player = new TakePlayer({
-      takeId: this.take.id, songId: this.take.song_id, shift: this.take.audio_shift, from: this.from, to: this.to, onChange: () => this.sync(),
+      takeId: this.take.id, songId: this.take.song_id, key: this.musicKey, shift: this.take.audio_shift, from: this.from, to: this.to, onChange: () => this.sync(),
     });
     this.player.backing = this.backing;
     this.times = this.curve.midi.map((_, i) => i / this.curve.fps);

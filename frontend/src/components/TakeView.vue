@@ -8,7 +8,7 @@
         <p class="quiet">{{ take.song_by ? `${take.song_by}. ` : '' }}{{ when }}</p>
       </header>
       <SongReport v-if="take.report && take.kind === 'song'" :report="report" :lyrics="take.lyrics" :can-sing="take.song_ready" back-text="All takes"
-        @again="$emit('song', take.song_id)" @practice="$emit('song', take.song_id, $event)" @back="$emit('back')" />
+        @again="$emit('song', take.song_id)" @practice="$emit('song', take.song_id, $event)" @back="$emit('back')" @key="moveSong" />
       <FreestyleReport v-else-if="take.report" :report="report"><template #actions><button class="btn" @click="$emit('back')">All takes</button></template></FreestyleReport>
       <p v-else class="quiet plate">This take is from before Singit kept full reports, so only its score is left: {{ take.overall }}.</p>
     </template>
@@ -31,6 +31,12 @@ export default {
   computed: {
     report() { return { ...this.take.report, take: this.take }; },
     when() { return `${dayName(this.take.at)}, ${clock(this.take.at)}`; },
+  },
+  methods: {
+    async moveSong(shift) {
+      try { await api.setSongKey(this.take.song_id, shift); } catch (e) { this.error = e.message; return; }
+      this.$emit('song', this.take.song_id);
+    },
   },
   async created() {
     try { this.take = Object.freeze(await api.take(this.id)); } catch (e) { this.error = e.message; }

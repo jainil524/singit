@@ -38,7 +38,22 @@ export const api = {
     return request('/api/songs/upload', { method: 'POST', body: fd });
   },
   melody: (id) => request(`/api/songs/${id}/melody`),
-  audioUrl: (id, track) => `/api/songs/${id}/audio/${track}`,
+  audioUrl: (id, track, key = 0) => `/api/songs/${id}/audio/${track}${key ? `?key=${key}` : ''}`,
+  songKey: (id) => request(`/api/songs/${id}/key`),
+  setSongKey: (id, shift) => request(`/api/songs/${id}/key`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shift }),
+  }),
+  prepareKey: (id, shift) => request(`/api/songs/${id}/key/prepare`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shift }),
+  }),
+  voice: () => request('/api/voice'),
+  testVoice(wav, marks) {
+    const fd = new FormData();
+    fd.append('audio', wav, 'voice.wav');
+    fd.append('marks', JSON.stringify(marks));
+    return request('/api/voice', { method: 'POST', body: fd });
+  },
+  forgetVoice: () => request('/api/voice', { method: 'DELETE' }),
   lyrics: (id) => request(`/api/songs/${id}/lyrics`),
   searchLyrics: (q) => request(`/api/lyrics/search?q=${encodeURIComponent(q)}`),
   setLyrics: (id, body) => request(`/api/songs/${id}/lyrics`, {
@@ -63,12 +78,14 @@ export const api = {
   storage: () => request('/api/storage'),
   deleteRecordings: () => request('/api/recordings', { method: 'DELETE' }),
   deleteHistory: () => request('/api/takes', { method: 'DELETE' }),
-  score(id, wav, { offset, sungUntil, sungFrom }) {
+  score(id, wav, { offset, sungUntil, sungFrom, key = 0, freeKey = false }) {
     const fd = new FormData();
     fd.append('audio', wav, 'recording.wav');
     fd.append('offset', String(offset));
     fd.append('sung_until', String(sungUntil));
     fd.append('sung_from', String(sungFrom || 0));
+    fd.append('key', String(key));
+    fd.append('free_key', String(freeKey));
     return request(`/api/songs/${id}/score`, { method: 'POST', body: fd });
   },
 };

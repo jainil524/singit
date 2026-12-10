@@ -1,0 +1,20 @@
+# your songs, recordings, database and backups never leave this computer
+ai_engine/cache/
+ai_engine/data/
+
+# installed or generated
+ai_engine/venv/
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+.pytest_cache/
+*.log
+
+# personal settings
+.claude/settings.local.json
+.env
+.env.*
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

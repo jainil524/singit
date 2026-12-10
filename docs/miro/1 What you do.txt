@@ -1,0 +1,21 @@
+flowchart TD
+    Start([Open Singit]) --> Choice{What do you want to do?}
+
+    Choice -->|Sing anything| F1[Freestyle:<br/>Start singing]
+    F1 --> F2[See your note live on the circle]
+    F2 --> F3[Finish and see report]
+
+    Choice -->|Sing a song| S1{Is it in your library?}
+    S1 -->|No| S2[Add it: YouTube link,<br/>playlist or your own file]
+    S2 --> S3[Singit prepares it once]
+    S3 --> S4[Choose the song]
+    S1 -->|Yes| S4
+    S4 --> S5[Pick: with the singer or music only]
+    S5 --> S6[Sing along with lyrics and notes]
+    S6 --> S7[Finish and score]
+
+    F3 --> R[Your result:<br/>score, advice and listening back]
+    S7 --> R
+    R --> P{What next?}
+    P -->|Practice the song| S6
+    P -->|Done for today| H[Saved under Progress]

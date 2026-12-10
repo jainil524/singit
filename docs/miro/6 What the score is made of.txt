@@ -1,0 +1,7 @@
+flowchart LR
+    P[Pitch 40%] --> O((Overall))
+    N[Notes hit 25%] --> O
+    T[Timing 15%] --> O
+    C[Completion 10%] --> O
+    S[Steadiness 10%] --> O
+    O --> G[S from 95<br/>A from 85<br/>B from 70<br/>C from 50<br/>D below 50]

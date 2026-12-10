@@ -1,0 +1,14 @@
+flowchart TD
+    A[YouTube link or playlist] --> B[Wait for download]
+    B --> C[Download the sound]
+    U[Your own file] --> D
+    C --> D[Wait for preparation]
+    D --> E[Split the voice from the music<br/>Demucs]
+    E --> F[Save the music without the singer]
+    E --> G[Find the singer's notes<br/>50 times per second]
+    G --> H{Clear singing found?}
+    H -->|No| X[Show why it failed]
+    H -->|Yes| I[Save the melody]
+    I --> K[Ready to sing]
+    I --> J[Look up lyrics and<br/>line them up with the voice]
+    J --> L[Show them while you sing]

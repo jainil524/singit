@@ -1,0 +1,253 @@
+/*
+  Singit design system
+
+  The idea: a golden instrument in a dark hall. The song is gold. Your voice is light.
+    gold    the song, its target notes, and the main action
+    voice   you
+    off     off pitch, errors
+    a missed note is hollow: nothing was there
+
+  Materials: gold is brushed metal and catches light (--metal). Content sits on lacquered plates with an engraved
+  edge. Behind everything is the hall itself: silk, dust and light (lib/ambience.js).
+
+  The colors come from the chosen theme (lib/themes.js), which sets them on the root element.
+*/
+@import '@fontsource-variable/anek-latin/wdth.css';
+@import '@fontsource-variable/anek-devanagari/wdth.css';
+
+:root {
+  --line: rgba(var(--gold-rgb), 0.2);
+  --line-strong: rgba(var(--gold-rgb), 0.45);
+
+  --font: 'Anek Latin Variable', 'Anek Devanagari Variable', 'Nirmala UI', system-ui, sans-serif;
+
+  --t-xs: 0.8125rem;
+  --t-sm: 0.9375rem;
+  --t-md: 1.0625rem;
+  --t-lg: 1.375rem;
+  --t-xl: 2rem;
+  --t-2xl: clamp(2.6rem, 5.2vw, 4.4rem);
+
+  --cut: 12px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --gutter: clamp(16px, 4.4vw, 68px);
+  --bar: 76px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { background: var(--bg-900); scrollbar-color: var(--bg-500) transparent; }
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--t-md);
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+h1, h2, h3 { font-weight: 600; line-height: 1.1; text-wrap: balance; }
+h2 { font-size: var(--t-xl); font-stretch: 112%; letter-spacing: -0.01em; }
+h3 { font-size: var(--t-lg); font-stretch: 106%; }
+p { max-width: 62ch; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+button:disabled { cursor: not-allowed; }
+ul, ol { list-style: none; }
+::selection { background: rgba(var(--gold-rgb), 0.4); }
+
+:focus-visible { outline: 2px solid var(--light); outline-offset: 3px; }
+[data-daylight='yes'] :focus-visible { outline-color: var(--deep); }
+
+.quiet { color: var(--ink-2); }
+.faint { color: var(--ink-3); }
+.small { font-size: var(--t-sm); }
+.tiny { font-size: var(--t-xs); }
+.num { font-variant-numeric: tabular-nums; font-stretch: 88%; }
+.error-text { color: var(--off); font-size: var(--t-sm); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- gold ---------- */
+/* lettering cut from metal; a glint passes over it now and then */
+.metal {
+  background: var(--metal-text) 0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: var(--gold);
+  animation: glint 11s var(--ease) infinite;
+  padding-bottom: 0.08em;
+}
+@keyframes glint { 0% { background-position: 100% 0; } 32%, 100% { background-position: 0 0; } }
+
+/* a heading with a gem and an engraved line running out of it */
+.heading { display: flex; align-items: center; gap: 0.85rem; }
+.heading::before { content: ''; width: 11px; height: 11px; flex-shrink: 0; background: var(--metal); transform: rotate(45deg); margin-left: 3px; box-shadow: 0 0 14px rgba(var(--gold-rgb), 0.6); }
+.heading::after { content: ''; flex: 1; min-width: 20px; height: 5px; border-block: 1px solid; border-image: linear-gradient(90deg, var(--line-strong), transparent) 1; }
+
+/* a lacquered plate with an engraved edge and bright corners */
+.plate {
+  position: relative;
+  background:
+    linear-gradient(155deg, rgba(var(--gold-rgb), 0.14), rgba(var(--gold-rgb), 0.035) 40%, rgba(var(--gold-rgb), 0.07)),
+    rgba(var(--bg-rgb), 0.8);
+  padding: clamp(1.1rem, 2.4vw, 1.75rem);
+}
+.plate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(135deg, rgba(var(--light-rgb), 0.6), rgba(var(--gold-rgb), 0.2) 25%, rgba(var(--gold-rgb), 0.14) 72%, rgba(var(--gold-rgb), 0.5));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.plate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --g: linear-gradient(var(--gold), var(--gold));
+  background: var(--g) 0 0 / 20px 2px, var(--g) 0 0 / 2px 20px, var(--g) 100% 100% / 20px 2px, var(--g) 100% 100% / 2px 20px;
+  background-repeat: no-repeat;
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  --edge: var(--line-strong);
+  --fill: rgba(var(--gold-rgb), 0.07);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.55rem 1.2rem 0.45rem;
+  font-size: var(--t-md);
+  font-weight: 550;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  color: inherit;
+  isolation: isolate;
+  transition: color 0.2s;
+}
+/* outline with one cut corner: an outer shape in the edge color, an inner one in the fill */
+.btn::before, .btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+}
+.btn::before { background: var(--edge); transition: background 0.2s; }
+.btn::after { inset: 1px; background: linear-gradient(var(--fill), var(--fill)), var(--bg-800); }
+.btn:hover:not(:disabled) { --edge: var(--gold); --fill: rgba(var(--gold-rgb), 0.2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.42; }
+
+.btn-main { color: var(--on-metal); font-weight: 650; padding-inline: 1.6rem 1.8rem; filter: drop-shadow(0 4px 22px rgba(var(--gold-rgb), 0.3)); }
+.btn-main::before { background: var(--light); }
+.btn-main::after {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.4), transparent 22%, transparent 74%, rgba(60, 30, 0, 0.22)),
+    var(--metal) 0 0 / 240% 100%;
+  transition: background-position 0.9s var(--ease);
+}
+.btn-main:hover:not(:disabled)::after { background-position: 0 0, 100% 0; }
+.btn-lg { min-height: 58px; font-size: var(--t-lg); font-stretch: 106%; }
+.btn-sm { min-height: 36px; padding: 0.35rem 0.85rem 0.28rem; font-size: var(--t-sm); --cut: 8px; }
+.btn-danger { color: var(--off); --edge: rgba(var(--off-rgb), 0.55); --fill: rgba(var(--off-rgb), 0.08); }
+.btn-danger:hover:not(:disabled) { --edge: var(--off); --fill: rgba(var(--off-rgb), 0.2); }
+@media (pointer: coarse) { .btn-sm { min-height: 44px; } }
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+  transition: color 0.2s, background 0.2s;
+}
+.icon-btn:hover:not(:disabled) { color: var(--light); background: rgba(var(--gold-rgb), 0.14); }
+[data-daylight='yes'] .icon-btn:hover:not(:disabled) { color: var(--deep); }
+.icon-btn.on { color: var(--gold); }
+
+.text-btn { color: var(--gold); text-decoration: underline; text-decoration-color: rgba(var(--gold-rgb), 0.4); text-underline-offset: 0.25em; padding: 0.35rem 0; text-align: left; }
+.text-btn:hover { text-decoration-color: currentColor; }
+
+/* a round gold button, for play and record */
+.coin {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--on-metal);
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.85), transparent 34%),
+    conic-gradient(from 210deg, var(--gold), var(--light), var(--gold), var(--deep), var(--gold), var(--light), var(--gold));
+  box-shadow: 0 0 0 1px var(--light), 0 0 0 5px rgba(var(--bg-rgb), 0.9), 0 0 0 6px var(--line-strong), 0 0 46px rgba(var(--gold-rgb), 0.42), inset 0 -6px 14px rgba(70, 36, 0, 0.4);
+  transition: box-shadow 0.35s var(--ease), transform 0.35s var(--ease), filter 0.35s;
+}
+.coin:hover:not(:disabled) { filter: brightness(1.12); box-shadow: 0 0 0 1px var(--light), 0 0 0 7px rgba(var(--bg-rgb), 0.9), 0 0 0 8px var(--gold), 0 0 80px rgba(var(--gold-rgb), 0.65), inset 0 -6px 14px rgba(70, 36, 0, 0.4); }
+.coin:active:not(:disabled) { transform: scale(0.97); }
+.coin:disabled { filter: grayscale(0.7) brightness(0.6); }
+
+/* ---------- inputs ---------- */
+input[type='text'], input[type='url'], textarea, select {
+  width: 100%;
+  min-height: 46px;
+  padding: 0.65rem 0.8rem 0.5rem;
+  background: rgba(var(--bg-rgb), 0.55);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+textarea { resize: vertical; line-height: 1.5; }
+select { cursor: pointer; }
+select option { background: var(--bg-800); color: var(--ink); }
+input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
+input[type='text']:focus, input[type='url']:focus, textarea:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 26px rgba(var(--gold-rgb), 0.18); }
+
+/* sliders: a ruler with a gem for a handle */
+input[type='range'] {
+  --v: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background:
+    linear-gradient(90deg, var(--gold) var(--v), var(--bg-500) var(--v)) center / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--bg-500) 0 1px, transparent 1px 10%) left calc(50% + 7px) / 100% 5px no-repeat;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; background: linear-gradient(135deg, #fff, var(--light) 35%, var(--gold)); transform: rotate(45deg); box-shadow: 0 0 0 4px var(--bg-900), 0 0 16px 4px rgba(var(--gold-rgb), 0.5); }
+input[type='range']::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 0; background: var(--light); transform: rotate(45deg); box-shadow: 0 0 0 4px var(--bg-900); }
+
+/* a choice between a few things */
+.choice { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1px solid var(--line-strong); }
+.choice button { position: relative; min-height: 44px; padding: 0.5rem 1rem 0.4rem; color: var(--ink-3); transition: color 0.2s; white-space: nowrap; }
+.choice button:hover { color: var(--ink); }
+.choice button::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent, rgba(var(--gold-rgb), 0.2)); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.choice button::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--metal); transform: scaleX(0); transition: transform 0.3s var(--ease); }
+.choice button[aria-checked='true'], .choice button[aria-selected='true'] { color: var(--ink); font-weight: 550; }
+.choice button[aria-checked='true']::before, .choice button[aria-selected='true']::before { opacity: 1; }
+.choice button[aria-checked='true']::after, .choice button[aria-selected='true']::after { transform: scaleX(1); }
+
+/* ---------- pages ---------- */
+.page { flex: 1; padding: 0.5rem var(--gutter) 4rem; width: 100%; max-width: calc(1500px + 2 * var(--gutter)); margin: 0 auto; }
+.page-title { font-size: clamp(2.4rem, 5vw, 4rem); font-weight: 650; font-stretch: 116%; letter-spacing: -0.025em; line-height: 1; }
+.report-section { display: flex; flex-direction: column; gap: 1.1rem; }
+
+/* ---------- people who want less motion ---------- */
+[data-effects='calm'] .metal, [data-effects='off'] .metal { animation: none; }
+[data-effects='off'] *, [data-effects='off'] *::before, [data-effects='off'] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

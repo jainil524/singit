@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "engine", "runtimeExecutable": "ai_engine/venv/Scripts/python.exe", "runtimeArgs": ["ai_engine/main.py"], "port": 8000 },
+    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "frontend", "run", "dev"], "port": 8080 }
+  ]
+}

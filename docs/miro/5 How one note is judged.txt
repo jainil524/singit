@@ -1,0 +1,8 @@
+flowchart TD
+    A[One note of the singer] --> B{Did you sing during<br/>at least 30% of it?}
+    B -->|No| M[Missed]
+    B -->|Yes| C[Take the middle of what you sang]
+    C --> D{How far from<br/>the singer's note?}
+    D -->|Within the limit| H[Hit]
+    D -->|Lower| L[Too low]
+    D -->|Higher| S[Too high]

@@ -1,0 +1,12 @@
+flowchart TD
+    A[Voice test, about a minute] --> B[(Voice profile:<br/>range and comfortable zone)]
+    B --> C{Does the song fit?}
+    C -->|Yes| D[Keep the original key]
+    C -->|No| E[Suggest a key, at most 6 steps away]
+    E --> F[Move the music, the target notes and the scoring together]
+    D --> G[Sing]
+    F --> G
+    G --> H[Score in the chosen key]
+    H --> I[Every take improves the profile]
+    I --> B
+    J[Singing without music] --> K[Find the key by itself] --> H

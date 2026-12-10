@@ -1,0 +1,22 @@
+sequenceDiagram
+    actor You
+    participant Page as Web page
+    participant Engine
+    participant Data as Database and files
+
+    You->>Page: Sing this song
+    Page->>Engine: Get melody, lyrics and music
+    Engine-->>Page: Melody, lyrics and music
+    loop While you sing
+        You->>Page: Voice
+        Page-->>You: Your note against the singer's note
+    end
+    You->>Page: Finish and score
+    Page->>Engine: Recording and where the song started
+    Engine->>Engine: Find every note you sang
+    Engine->>Engine: Remove the sound delay
+    Engine->>Engine: Forgive whole octaves
+    Engine->>Engine: Compare note by note
+    Engine->>Data: Save score, report and recording
+    Engine-->>Page: Score, advice and parts to practice
+    Page-->>You: Your result
